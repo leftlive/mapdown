@@ -308,6 +308,12 @@ function detectEol(text: string): '\n' | '\r\n' {
 
 const hasOwn = (obj: Record<string, unknown>, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 
+/** The file override, when it holds a valid heading count. */
+export function noteHeadLevel(frontmatter: Frontmatter | null): number | undefined {
+	const level = frontmatter?.state?.extra['headLevel'];
+	return typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= 6 ? level : undefined;
+}
+
 /**
  * Formats the JSON value of `mindmark-state` (contract 3.2.1): field order is
  * `version`, `collapsed`, `layout` (when present), then any other fields.
@@ -340,12 +346,14 @@ export function formatStateJson(
  * matter), or when the existing state is unsupported or invalid (the file is
  * left alone). `layout`: direction writes/replaces it, `null` removes it,
  * `undefined` keeps whatever the file already has (including an unrecognised value).
+ * `headLevel` also accepts a value to set, null to clear, or undefined to keep.
  */
 export function stateLineEdit(
 	text: string,
 	frontmatter: Frontmatter | null,
 	collapsedIds: readonly string[],
 	layout?: LayoutDirection | null,
+	headLevel?: number | null,
 ): TextEdit[] {
 	if (frontmatter?.stateError) return [];
 	const current = frontmatter?.stateRange ? frontmatter.state : null;
@@ -355,8 +363,11 @@ export function stateLineEdit(
 			: layout === null
 				? current !== null && current.layout === undefined && !hasOwn(current.extra, 'layout')
 				: current !== null && current.layout === layout;
-	if (current && current.version === 2 && sameIds(current.collapsed, collapsedIds) && layoutUnchanged) return [];
-	const extra = frontmatter?.state?.extra ?? {};
+	const extra = { ...frontmatter?.state?.extra };
+	const headingUnchanged = headLevel === undefined || (headLevel === null ? !hasOwn(extra, 'headLevel') : extra['headLevel'] === headLevel);
+	if (current && current.version === 2 && sameIds(current.collapsed, collapsedIds) && layoutUnchanged && headingUnchanged) return [];
+	if (headLevel === null) delete extra['headLevel'];
+	else if (headLevel !== undefined) extra['headLevel'] = headLevel;
 	const line = `${STATE_KEY}: ${formatStateJson(collapsedIds, layout, extra, frontmatter?.state?.layout)}`;
 	const eol = detectEol(text);
 

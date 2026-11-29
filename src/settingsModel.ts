@@ -15,8 +15,8 @@ export const LINK_MODE_VALUES = ['current', 'tab', 'window'] as const;
 export const BRANCH_STYLE_VALUES = ['line', 'border', 'tint'] as const;
 export const EXPORT_LOCATION_VALUES = ['ask', 'note'] as const;
 
-/** Setting keys that have a control (`layout` is kept in data.json but not shown). */
-export type SettingKey = Exclude<keyof MapdownSettings, 'layout'>;
+/** Setting keys that have a control (internal keys are kept in data.json but not shown). */
+export type SettingKey = Exclude<keyof MapdownSettings, 'layout' | 'conversionSetupDone'>;
 
 /** A font size typed in the text box: null when it is not a number from 8 to 72. */
 export function parseFontSize(input: string): number | null {
@@ -127,6 +127,7 @@ export function applySetting(current: MapdownSettings, key: SettingKey, value: u
 		case 'showTaskProgress':
 		case 'embedMaps':
 		case 'markdownNotes':
+		case 'backupOnConvert':
 			if (typeof value !== 'boolean') return null;
 			next[key] = value;
 			return next;

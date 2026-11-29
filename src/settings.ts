@@ -16,6 +16,9 @@ export type ExportLocation = 'ask' | 'note';
 
 export interface MapdownSettings {
 	headLevel: number;
+	backupOnConvert: boolean;
+	/** Whether the one-time conversion settings have been confirmed. */
+	conversionSetupDone: boolean;
 	fontSize: number;
 	canvasSize: number;
 	background: string;
@@ -45,7 +48,9 @@ export interface MapdownSettings {
 }
 
 export const DEFAULT_SETTINGS: Readonly<MapdownSettings> = {
-	headLevel: 1,
+	headLevel: 4,
+	backupOnConvert: true,
+	conversionSetupDone: false,
 	fontSize: 16,
 	canvasSize: 8000,
 	background: 'transparent',
@@ -102,7 +107,7 @@ const bool = (v: unknown, def: boolean): boolean => (typeof v === 'boolean' ? v 
 
 /**
  * Settings from the raw contents of data.json. headLevel follows the format
- * contract 5 (not a number: 1). Out-of-list canvas sizes snap to the nearest
+ * contract 5 (not a number: use the default). Out-of-list canvas sizes snap to the nearest
  * allowed size.
  */
 export function normalizeSettings(raw: unknown): MapdownSettings {
@@ -113,6 +118,8 @@ export function normalizeSettings(raw: unknown): MapdownSettings {
 		: d.canvasSize;
 	const out: MapdownSettings = {
 		headLevel: num(r.headLevel, d.headLevel, 0, 6, undefined, true),
+		backupOnConvert: bool(r.backupOnConvert, d.backupOnConvert),
+		conversionSetupDone: bool(r.conversionSetupDone, d.conversionSetupDone),
 		fontSize: num(r.fontSize, d.fontSize, 8, 72),
 		canvasSize: canvas,
 		background: typeof r.background === 'string' ? r.background : d.background,

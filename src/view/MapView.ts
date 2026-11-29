@@ -13,7 +13,7 @@
 
 import { Annotation, Transaction, type ChangeSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import { MarkdownRenderer, MarkdownView, Menu, Notice, Platform, Scope, TextFileView, setIcon, type App, type Component, type HoverParent, type HoverPopover, type TFile, type WorkspaceLeaf } from 'obsidian';
+import { MarkdownRenderer, MarkdownView, Menu, Modal, Notice, Platform, Scope, Setting, TextFileView, setIcon, type App, type Component, type HoverParent, type HoverPopover, type TFile, type WorkspaceLeaf } from 'obsidian';
 import { DEFAULT_PALETTE } from '../core/layout.ts';
 import { presentKeyAction } from '../core/presentation.ts';
 import { taskProgress, type TaskCount } from '../core/tasks.ts';
@@ -22,6 +22,7 @@ import { parseDocument } from '../core/parse.ts';
 import {
 	clearFocus,
 	clearSelection,
+	noteHeadLevel,
 	pruneSelection,
 	selectOnly,
 	selectRange,
@@ -212,6 +213,14 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 				.setSection('pane')
 				.onClick(() => void this.plugin.setMarkdownView(this.leaf)),
 		);
+		menu.addItem((item) =>
+			item
+				.setTitle(t('map-heading-levels'))
+				.setIcon('heading')
+				.setSection('pane')
+				.setDisabled(!this.canEdit() || this.isEditing() || this.isPresenting())
+				.onClick(() => this.showHeadingLevels()),
+		);
 	}
 
 	canEdit(): boolean {
@@ -234,7 +243,7 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 	}
 
 	headLevel(): number {
-		return this.plugin.settings.headLevel;
+		return noteHeadLevel(this.session.doc.frontmatter) ?? this.plugin.settings.headLevel;
 	}
 
 	direction(): LayoutDirection {
@@ -481,7 +490,7 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 
 	/**
 	 * Before the first save that writes a change: back up the note as it is on
-	 * disk, then turn the text into the map format (whole, contract 6). False
+	 * disk when enabled, then add the map properties. False
 	 * when the backup could not be written; nothing is saved then.
 	 */
 	private async convertBeforeSave(): Promise<boolean> {
@@ -489,19 +498,22 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		if (!file || this.session.text === this.savedText) return true;
 		this.convertPending = false;
 		const original = this.savedText;
-		try {
-			const path = await writeSafetyCopy(this.app, file, 'backup', original);
-			new Notice(t('Backup saved', path));
-		} catch {
-			this.convertPending = true;
-			return false;
+		if (this.plugin.settings.backupOnConvert) {
+			try {
+				const path = await writeSafetyCopy(this.app, file, 'backup', original);
+				new Notice(t('Backup saved', path));
+			} catch {
+				this.convertPending = true;
+				return false;
+			}
 		}
 		const collapsed = collapsedIdsForSave(this.session.doc.root, this.session.view).ids;
 		const st = this.session.doc.frontmatter?.state;
 		const state = stateJson(collapsed, st?.extra ?? {}, st?.layout);
 		const finalNewline = original === '' || original.endsWith('\n');
-		this.session.external(toMapText(this.session.text, { headLevel: this.headLevel(), state, finalNewline }));
+		this.session.external(toMapText(this.session.text, { state, finalNewline }));
 		this.data = this.session.text;
+		if (this.markdownEditor()) this.writeOut(diffTexts(original, this.data), original);
 		return true;
 	}
 
@@ -551,6 +563,8 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 	/** Before an operation: take in text typed in a Markdown editor, so edits apply to the current text. */
 	private prepare(): void {
 		this.flushEditorChanges();
+		// A waiting conversion has changes that the split editor must not save yet.
+		if ((this.convertPending || this.converting) && this.session.text !== this.savedText) return;
 		const md = this.markdownEditor();
 		if (md) {
 			const text = md.cm.state.doc.toString();
@@ -684,7 +698,11 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 
 	private onSessionChange(c: SessionChange): void {
 		if (c.origin === 'op' || c.origin === 'undo' || c.origin === 'redo') {
-			this.writeOut(c.edits, c.previousText);
+			if (this.convertPending || this.converting) {
+				// Route the first write through the backup check, even with a Markdown split.
+				this.data = this.session.text;
+				this.requestSave();
+			} else this.writeOut(c.edits, c.previousText);
 			if (c.rootTextChanged && !this.session.doc.virtualRoot) this.renamePending = true;
 			this.scheduleDraft();
 		}
@@ -1004,6 +1022,35 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		);
 		if (ok) this.renderer?.fit(Math.min(1, prevScale));
 		return ok;
+	}
+
+	/** Choose the heading count for this file's newly written nodes. */
+	private showHeadingLevels(): void {
+		if (!this.canEdit() || this.isEditing() || this.isPresenting()) return;
+		const file = this.file;
+		const own = noteHeadLevel(this.session.doc.frontmatter);
+		const modal = new Modal(this.app);
+		modal.titleEl.setText(t('map-heading-levels'));
+		new Setting(modal.contentEl)
+			.setName(t('map-heading-level'))
+			.setDesc(t('map-heading-level-desc'))
+			.addDropdown((dropdown) => {
+				dropdown.selectEl.setAttribute(DOM.actionAttr, 'map-heading-level');
+				dropdown.addOption('default', t('map-heading-use-default', String(this.plugin.settings.headLevel)));
+				for (let level = 0; level <= 6; level++) dropdown.addOption(String(level), String(level));
+				dropdown.setValue(own === undefined ? 'default' : String(own));
+				dropdown.onChange((value) => {
+					modal.close();
+					if (this.file !== file || !this.canEdit() || this.isEditing() || this.isPresenting()) return;
+					this.prepare();
+					const level = value === 'default' ? null : Number(value);
+					this.session.run(collapseSteps(this.session.view.collapsed, Math.random, undefined, level), {
+						reveal: false,
+						select: keepSelection(this.session),
+					});
+				});
+			});
+		modal.open();
 	}
 
 	private buildMenu(menu: HTMLElement): void {

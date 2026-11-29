@@ -81,6 +81,7 @@ export class MapdownSettingTab extends PluginSettingTab {
 				heading: t('set-group-text'),
 				items: [
 					this.row('headLevel', { type: 'dropdown', options: nums([0, 1, 2, 3, 4, 5, 6]) }),
+					this.row('backupOnConvert', { type: 'toggle' }),
 					this.row('fontSize', {
 						type: 'text',
 						placeholder: '16',

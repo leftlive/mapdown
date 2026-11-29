@@ -18,9 +18,26 @@ export function isPlainNote(plugin: MapdownPlugin, file: TFile | null): file is 
 
 /** Ask how to open `file`, then do it; `leaf` is where an in-place conversion opens (default: the current tab). */
 export async function openPlainNoteAsMap(plugin: MapdownPlugin, file: TFile, leaf?: WorkspaceLeaf): Promise<void> {
-	const choice = await askConvertMode(plugin.app, file.basename);
+	const choice = await chooseConversion(plugin, file);
 	if (choice === 'in-place') await convertInPlace(plugin, file, leaf ?? plugin.app.workspace.getLeaf(false));
 	else if (choice === 'copy') await saveAsNewMap(plugin, file);
+}
+
+/** Confirm the conversion and remember the first-use defaults only on confirmation. */
+async function chooseConversion(plugin: MapdownPlugin, file: TFile, copyOnly = false): Promise<'in-place' | 'copy' | null> {
+	const settings = plugin.settings;
+	if (copyOnly && settings.conversionSetupDone) return 'copy';
+	const result = await askConvertMode(
+		plugin.app, file.basename,
+		settings.conversionSetupDone ? undefined : { headLevel: settings.headLevel, backupOnConvert: settings.backupOnConvert },
+		copyOnly,
+	);
+	if (!result) return null;
+	if (result.defaults && !plugin.settings.conversionSetupDone) {
+		Object.assign(plugin.settings, result.defaults, { conversionSetupDone: true });
+		await plugin.saveSettings();
+	}
+	return result.choice;
 }
 
 /** Open the note itself as a map; nothing is written until the map saves a change. */
@@ -36,7 +53,7 @@ export async function convertInPlace(plugin: MapdownPlugin, file: TFile, leaf: W
 export async function saveAsNewMap(plugin: MapdownPlugin, file: TFile): Promise<TFile> {
 	const { app } = plugin;
 	const text = await app.vault.read(file);
-	const out = toMapText(text, { headLevel: plugin.settings.headLevel });
+	const out = toMapText(text);
 	const base = newMapBaseName(file.basename, isChinese());
 	const path = availablePath(folderOf(file.path), base, (p) => app.vault.getAbstractFileByPath(p) !== null);
 	const created = await app.vault.create(path, out);
@@ -55,7 +72,11 @@ export function registerConvert(plugin: MapdownPlugin): void {
 		checkCallback: (checking) => {
 			const file = plugin.app.workspace.getActiveViewOfType(MarkdownView)?.file ?? null;
 			if (!isPlainNote(plugin, file)) return false;
-			if (!checking) void saveAsNewMap(plugin, file);
+			if (!checking) {
+				void chooseConversion(plugin, file, true).then((choice) => {
+					if (choice === 'copy') return saveAsNewMap(plugin, file);
+				});
+			}
 			return true;
 		},
 	});

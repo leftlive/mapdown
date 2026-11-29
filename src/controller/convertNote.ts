@@ -1,10 +1,7 @@
 // Pure part of opening a plain note as a mind map (behaviour spec 6.2): the
-// name of the new map, the frontmatter rewrite, and the whole-document text
-// the map format asks for (format contract 6: "整篇生成").
+// name of the new map and the frontmatter rewrite. The Markdown body is retained.
 
-import { clampHeadLevel, type LineEnding } from '../core/outline.ts';
 import { parseDocument } from '../core/parse.ts';
-import { writeDocumentBody } from '../core/serialize.ts';
 import { formatStateJson } from '../core/state.ts';
 import type { LayoutDirection, ParsedDoc } from '../core/types.ts';
 
@@ -68,26 +65,7 @@ export function otherFrontmatterLines(doc: ParsedDoc): string[] {
 	return out;
 }
 
-/** Body of the note written whole (contract 6); a virtual root is not written (contract 4.1). */
-export function wholeBody(doc: ParsedDoc, headLevel: number): string {
-	const eol: LineEnding = doc.lineEnding;
-	let body = writeDocumentBody(doc.root, headLevel, eol);
-	if (!doc.virtualRoot) return body;
-	// The writer puts the root on the first line; its children are at depth 1 already.
-	const nl = body.indexOf('\n');
-	body = nl < 0 ? '' : body.slice(nl + 1).replace(/^(?:\r?\n)+/, '');
-	// With no heading levels the root was a list item, so its children sit one step in.
-	if (clampHeadLevel(headLevel) === 0) {
-		body = body
-			.split(eol)
-			.map((l) => (l.startsWith('    ') ? l.slice(4) : l))
-			.join(eol);
-	}
-	return body;
-}
-
 export interface MapTextOptions {
-	headLevel: number;
 	/** The `mindmark-state` value to write (default: version 2, nothing collapsed). */
 	state?: string;
 	/** End the file with a line break (default true: a new file ends with one, contract 6.5). */
@@ -97,15 +75,18 @@ export interface MapTextOptions {
 /**
  * `text` in the map format: its frontmatter minus `mindmap-plugin` and
  * `mindmark-state`, then `mindmap-plugin: basic` and the state, a blank line,
- * and the body generated whole. Line breaks follow the note (contract 6.5).
+ * and the existing Markdown body. Line breaks follow the note.
  */
-export function toMapText(text: string, opts: MapTextOptions): string {
+export function toMapText(text: string, opts: MapTextOptions = {}): string {
 	const doc = parseDocument(text);
 	const eol = doc.lineEnding;
 	const bom = text.charCodeAt(0) === 0xfeff ? '\uFEFF' : '';
 	const state = opts.state ?? stateJson();
 	const fm = `${bom}---${eol}${otherFrontmatterLines(doc).join('')}mindmap-plugin: basic${eol}mindmark-state: ${state}${eol}---${eol}`;
-	const body = wholeBody(doc, opts.headLevel);
+	let body = text.slice(doc.bodyFrom);
 	if (body === '') return fm;
-	return `${fm}${eol}${body}${opts.finalNewline === false ? '' : eol}`;
+	const gap = /^[ \t]*\r?\n/.test(body) ? '' : eol;
+	if (opts.finalNewline === false) body = body.replace(/(?:\r?\n)+$/, '');
+	else if (!body.endsWith('\n')) body += eol;
+	return `${fm}${gap}${body}`;
 }

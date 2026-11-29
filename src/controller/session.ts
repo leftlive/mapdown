@@ -100,6 +100,7 @@ export function collapseSteps(
 	target: ReadonlySet<string> | ((doc: ParsedDoc) => ReadonlySet<string>),
 	random: () => number = Math.random,
 	layout?: LayoutDirection | null,
+	headLevel?: number | null,
 ): StepFn[] {
 	const resolve = (doc: ParsedDoc): ReadonlySet<string> => (typeof target === 'function' ? target(doc) : target);
 	let wanted: string[] = [];
@@ -139,7 +140,7 @@ export function collapseSteps(
 				}
 				level = next;
 			}
-			const edits = stateLineEdit(doc.text, doc.frontmatter, blockIds, layout);
+			const edits = stateLineEdit(doc.text, doc.frontmatter, blockIds, layout, headLevel);
 			return { result: { edits, inverse: invertEdits(doc.text, edits), anchors: [] }, passive: true };
 		},
 	];
