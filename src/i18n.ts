@@ -88,7 +88,7 @@ const enOwn = {
 	'toggle-task': 'Toggle task',
 	'toggle-quote': 'Toggle quote',
 	// Multi-selection actions (spec 5.11) and task notices (spec 5.9).
-	'multi-make-tasks': 'Make tasks',
+	'multi-make-tasks': 'Toggle task mode',
 	'multi-bold': 'Bold',
 	'multi-highlight': 'Highlight',
 	'multi-quote': 'Quote',
@@ -367,7 +367,7 @@ const zh: Record<StringKey, string> = {
 	'fit-view': '适应窗口',
 	'toggle-task': '切换任务状态',
 	'toggle-quote': '切换引用',
-	'multi-make-tasks': '设为任务',
+	'multi-make-tasks': '切换任务模式',
 	'multi-bold': '加粗',
 	'multi-highlight': '高亮',
 	'multi-quote': '引用',

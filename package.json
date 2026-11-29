@@ -1,6 +1,6 @@
 {
   "name": "mapdown",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "type": "module",
   "description": "Edit any Markdown note as a mind map in Obsidian.",

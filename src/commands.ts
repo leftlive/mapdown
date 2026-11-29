@@ -180,8 +180,8 @@ function textSteps(nodes: readonly MapNode[], change: (text: string, kind: MapNo
 /**
  * "Toggle task" (spec 5.9). One selected node: a list item toggles (a plain
  * item gets `[ ] `), a paragraph becomes a list-item task, anything else only
- * gets a notice. Two or more: the same as "Make tasks" (5.11), which never
- * changes whether a task is done. One undo step either way. From the palette
+ * gets a notice. Two or more: add task markers where missing without changing
+ * any completion status. One undo step either way. From the palette
  * while editing, the edit is committed first; Mod+Enter while editing is a
  * line break instead (keymap.ts).
  */
@@ -194,25 +194,20 @@ function toggleTasks(v: MapView): void {
 	}
 	const node = nodes[0];
 	if (!node) return;
-	const kind = makeTaskKind(node);
-	if (node.kind === 'list' && kind !== 'skip') {
+	if (node.kind === 'list') {
 		v.runSteps(toggleTaskSteps([node]), { reveal: false, select: keepSelection(v.session) });
-	} else if (kind === 'add') {
-		const plan = makeTasksSteps([node]);
-		v.runSteps(plan.steps, { reveal: false, select: keepSelection(v.session) });
-		if (plan.skipped() > 0) v.notify('task-not-allowed');
-	} else {
-		v.notify(node.kind === 'heading' ? 'task-heading' : 'task-not-allowed');
-	}
+	} else makeTasksIn(v, nodes);
 }
 
-/** "Make tasks" (spec 5.11): only nodes that are no task yet change; skipped nodes are counted in a notice. */
-function makeTasksIn(v: MapView, nodes: readonly MapNode[]): void {
+/** Add task markers, or remove them in task mode when every eligible node is a task. */
+function makeTasksIn(v: MapView, nodes: readonly MapNode[], toggle = false): void {
 	if (nodes.length === 0) return;
-	const plan = makeTasksSteps(nodes);
+	const plan = makeTasksSteps(nodes, toggle && nodes.every((node) => makeTaskKind(node) !== 'add'));
 	v.runSteps(plan.steps, { reveal: false, select: keepSelection(v.session) });
 	const n = plan.skipped();
-	if (n > 0) v.notify(n === 1 ? 'tasks-skipped-one' : 'tasks-skipped', n);
+	if (n === 0) return;
+	if (nodes.length === 1) v.notify(nodes[0]?.kind === 'heading' ? 'task-heading' : 'task-not-allowed');
+	else v.notify(n === 1 ? 'tasks-skipped-one' : 'tasks-skipped', n);
 }
 
 /**
@@ -462,6 +457,7 @@ export const COMMANDS: MapCommand[] = [
 	},
 	{ id: 'Toggle expand/collapse node', name: 'Toggle expand/collapse node', need: 'selection', palette: true, run: toggleCollapse },
 	{ id: 'toggle-task', name: 'toggle-task', need: 'selection', palette: true, run: toggleTasks },
+	{ id: 'toggle-task-mode', name: 'multi-make-tasks', need: 'selection', palette: true, run: (v) => makeTasksIn(v, v.selectedInOrder(), true) },
 	{ id: 'toggle-quote', name: 'toggle-quote', need: 'selection', palette: true, run: toggleQuote },
 	// node markers (spec 5.14)
 	{ id: 'open-markers', name: 'open-markers', need: 'selection', palette: true, run: (v) => v.openMarkers({ node: true }) },
@@ -559,7 +555,6 @@ export const COMMANDS: MapCommand[] = [
 	},
 	{ id: 'key:focus', name: 'Focus node', need: 'map', palette: false, run: (v) => v.toggleFocus() },
 	// Multi-selection actions (spec 5.11) without a palette command of their own.
-	{ id: 'key:make-tasks', name: 'multi-make-tasks', need: 'selection', palette: false, run: (v) => makeTasksIn(v, v.selectedInOrder()) },
 	{
 		id: 'key:fold-selection',
 		name: 'multi-fold',

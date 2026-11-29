@@ -304,16 +304,16 @@ export function toggleTaskSteps(nodes: readonly MapNode[]): StepFn[] {
 
 /**
  * "Make tasks" on a selection (spec 5.11) as one step: only nodes that are no
- * task yet change, no task's state does. `skipped()` tells, once the step ran,
+ * task yet change by default. Removal mode strips the task marker. `skipped()` tells, once the step ran,
  * how many nodes could not become tasks. Running it changes nothing (and the
  * session run fails) when no node can change.
  */
-export function makeTasksSteps(nodes: readonly MapNode[]): { steps: StepFn[]; skipped: () => number } {
+export function makeTasksSteps(nodes: readonly MapNode[], remove = false): { steps: StepFn[]; skipped: () => number } {
 	let skipped = 0;
 	const ids = nodes.map((n) => n.id);
 	const steps: StepFn[] = [
 		(d, id) => {
-			const r = makeTasks(d, ids.map(id));
+			const r = makeTasks(d, ids.map(id), remove);
 			skipped = r.skipped;
 			return r.result ? { result: r.result, keep: r.changed } : null;
 		},

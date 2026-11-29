@@ -21,7 +21,7 @@ export interface MultiAction {
 
 /** In the order of spec 5.11. */
 export const MULTI_ACTIONS: readonly MultiAction[] = [
-	{ action: "make-tasks", icon: "list-checks", label: "multi-make-tasks", command: "key:make-tasks" },
+	{ action: "make-tasks", icon: "list-checks", label: "multi-make-tasks", command: "toggle-task-mode" },
 	{ action: "bold", icon: "bold", label: "multi-bold", command: "Bold the node's text" },
 	{ action: "highlight", icon: "highlighter", label: "multi-highlight", command: "Highlight the node's text" },
 	{ action: "quote", icon: "quote", label: "multi-quote", command: "toggle-quote" },

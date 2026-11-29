@@ -1370,6 +1370,20 @@ function paragraphTaskEdits(idx: DocIndex, node: MapNode): TextEdit[] | null {
 	return edits;
 }
 
+/** Delete the task prefix while preserving the list item and its original lines. */
+function removeTaskMarker(doc: ParsedDoc, node: MapNode): TextEdit[] | null {
+	const from = itemTextStart(doc.text, node);
+	const tail = doc.text.slice(from, lineEndOf(doc.text, from));
+	const mark = taskOf(tail, 'list');
+	if (!mark) return null;
+	const rest = tail.slice(mark.length);
+	const remaining = rest.trimStart();
+	const prefix = doc.text.slice(src(node).range.from, from);
+	// The exposed text must not turn the item into a task, fence, quote or rule.
+	const escape = taskOf(remaining, 'list') || FENCE_LINE.test(remaining) || HR_LINE.test(prefix + remaining) || remaining.startsWith('>');
+	return [{ from, to: from + mark.length + rest.length - remaining.length, insert: escape ? '\\' : '' }];
+}
+
 export interface MakeTasksResult {
 	/** One op for all changed nodes; null when nothing changes. */
 	result: OpResult | null;
@@ -1382,9 +1396,9 @@ export interface MakeTasksResult {
 /**
  * "Make tasks" on several nodes (spec 5.11), as one op: list items that are no
  * task get `[ ] `, tasks stay as they are, paragraphs become list-item tasks,
- * everything else is skipped and counted.
+ * everything else is skipped and counted. In removal mode only task markers change.
  */
-export function makeTasks(doc: ParsedDoc, ids: readonly string[]): MakeTasksResult {
+export function makeTasks(doc: ParsedDoc, ids: readonly string[], remove = false): MakeTasksResult {
 	const idx = indexDoc(doc);
 	const changes: { node: MapNode; edits: TextEdit[] }[] = [];
 	let skipped = 0;
@@ -1392,8 +1406,8 @@ export function makeTasks(doc: ParsedDoc, ids: readonly string[]): MakeTasksResu
 		const node = idx.info.get(id)?.node;
 		if (!node) continue;
 		const kind = makeTaskKind(node);
-		if (kind === 'task') continue;
-		const edits = kind === 'skip' ? null : node.kind === 'list' ? addTaskMarker(doc, node) : paragraphTaskEdits(idx, node);
+		if (kind === (remove ? 'add' : 'task')) continue;
+		const edits = kind === 'skip' ? null : remove ? removeTaskMarker(doc, node) : node.kind === 'list' ? addTaskMarker(doc, node) : paragraphTaskEdits(idx, node);
 		if (edits) changes.push({ node, edits });
 		else skipped++;
 	}
