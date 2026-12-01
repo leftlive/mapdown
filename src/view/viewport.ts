@@ -76,30 +76,21 @@ export function screenArea(width: number, height: number): Rect {
  * take more than half of the screen on its cheapest side does not hug an edge and is ignored.
  */
 export function uncoveredArea(width: number, height: number, covers: readonly Rect[]): Rect {
-	const inset = { left: 0, right: 0, top: 0, bottom: 0 };
+	const inset: [number, number, number, number] = [0, 0, 0, 0];
 	for (const c of covers) {
 		const x0 = Math.max(0, c.x);
 		const y0 = Math.max(0, c.y);
 		const x1 = Math.min(width, c.x + c.width);
 		const y1 = Math.min(height, c.y + c.height);
 		if (x1 <= x0 || y1 <= y0) continue;
-		const cuts = [
-			{ edge: "left" as const, depth: x1, max: width },
-			{ edge: "right" as const, depth: width - x0, max: width },
-			{ edge: "top" as const, depth: y1, max: height },
-			{ edge: "bottom" as const, depth: height - y0, max: height },
-		];
-		let best = cuts[0];
-		for (const cut of cuts) if (cut.depth < best.depth) best = cut;
-		if (best.depth > best.max / 2) continue;
-		inset[best.edge] = Math.max(inset[best.edge], best.depth);
+		const cuts = [x1, width - x0, y1, height - y0];
+		const depth = Math.min(...cuts);
+		const edge = cuts.indexOf(depth);
+		if (depth > (edge < 2 ? width : height) / 2) continue;
+		inset[edge] = Math.max(inset[edge] ?? 0, depth);
 	}
-	return {
-		x: inset.left,
-		y: inset.top,
-		width: Math.max(1, width - inset.left - inset.right),
-		height: Math.max(1, height - inset.top - inset.bottom),
-	};
+	const [left, right, top, bottom] = inset;
+	return { x: left, y: top, width: Math.max(1, width - left - right), height: Math.max(1, height - top - bottom) };
 }
 
 /** Viewport at `vp`'s scale with the centre of `r` in the middle of `area` (screen). */
@@ -198,27 +189,23 @@ export function screenRect(vp: Viewport, r: Rect): Rect {
 
 /**
  * Top-left of the multi-selection bar (spec 5.11), `bar` wide and high, for the selection's screen box
- * `sel` inside the available `area`: centred `gap` above the part of the box that is in the area, below
- * it when there is no room above, kept `gap` inside the area's left and right edges. With no part of the
- * box in the area (or no box), the bar sits at the top of the area, centred. When neither above nor
- * below has room, it goes to the top of the area too.
+ * `sel`: anchored to the part visible in the viewport, with the bar itself kept inside the available
+ * `area`. Prefer above, then below, then the top edge. With no visible selection, center at the top.
  */
-export function barPosition(sel: Rect | null, bar: { width: number; height: number }, area: Rect, gap: number): Point {
-	const x0 = sel ? Math.max(sel.x, area.x) : 0;
-	const y0 = sel ? Math.max(sel.y, area.y) : 0;
-	const x1 = sel ? Math.min(sel.x + sel.width, area.x + area.width) : -1;
-	const y1 = sel ? Math.min(sel.y + sel.height, area.y + area.height) : -1;
-	const lo = area.x + gap;
-	const hi = area.x + area.width - gap - bar.width;
-	const clampX = (x: number): number => Math.max(lo, Math.min(hi, x));
-	const top = area.y + gap;
-	if (!sel || x1 < x0 || y1 < y0) return { x: clampX(area.x + (area.width - bar.width) / 2), y: top };
-	const x = clampX((x0 + x1) / 2 - bar.width / 2);
-	const above = y0 - gap - bar.height;
-	if (above >= area.y) return { x, y: above };
-	const below = y1 + gap;
-	if (below + bar.height <= area.y + area.height) return { x, y: below };
-	return { x, y: top };
+export function barPosition(sel: Rect | null, bar: { width: number; height: number }, area: Rect, gap: number, viewport = area): Point {
+	const visible = sel && intersects(sel, viewport) ? sel : null;
+	const center = visible
+		? (Math.max(visible.x, viewport.x) + Math.min(visible.x + visible.width, viewport.x + viewport.width)) / 2
+		: area.x + area.width / 2;
+	const x = Math.max(area.x + gap, Math.min(area.x + area.width - gap - bar.width, center - bar.width / 2));
+	if (visible) {
+		const bottom = area.y + area.height - bar.height;
+		const above = Math.min(visible.y - gap - bar.height, bottom);
+		if (above >= area.y) return { x, y: above };
+		const below = Math.max(area.y, Math.min(visible.y + visible.height, viewport.y + viewport.height) + gap);
+		if (below <= bottom) return { x, y: below };
+	}
+	return { x, y: area.y + gap };
 }
 
 /** Where the marker palette (spec 5.14) is opened from: beside a node (outer side), left of a toolbar button, below a bar. */

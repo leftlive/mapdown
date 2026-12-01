@@ -1,8 +1,5 @@
-// The multi-selection actions (behaviour spec 5.11) on the desktop: a bar that
-// floats above the selected nodes, and the same buttons as a column at the
-// pointer for a right click on a node of the selection. Both are built from
-// MULTI_ACTIONS and run existing commands (development plan 3.5).
-//
+// One desktop toolbar, opened by right click or shown above a multiple
+// selection. On touch, this renders the long-press menus.
 // Following pan and zoom never lays the map out again: the selection's box is
 // taken from the last layout (world units) when the map is drawn, and a pan or
 // zoom only maps that box to the screen and moves the bar, at most once a
@@ -17,12 +14,13 @@ import { DOM } from "./contract.ts";
 import { isNode } from "./domSafe.ts";
 import type { MapView } from "./MapView.ts";
 import { setIconFrom } from "./icons.ts";
-import { isMultiSelection, multiActionEnabled, MULTI_ACTIONS } from "./multiActions.ts";
-import { barPosition, screenRect, type Rect } from "./viewport.ts";
+import { isMultiSelection, multiActionEnabled, MULTI_ACTIONS, SINGLE_ACTIONS } from "./multiActions.ts";
+import { barPosition, intersects, screenArea, screenRect, type Rect } from "./viewport.ts";
 
 /** Space between the bar and the selection, and between the bar and the edges of the available area. */
 const GAP = 8;
 const SHOWN = "is-shown";
+const TOUCH_ACTIONS = ["add-child", "delete", "focus", "insert-image", "markers", "summary", "frame"];
 
 /**
  * One button per multi-selection action in `parent`, in table order. A click runs the action's command
@@ -32,10 +30,11 @@ export function addMultiButtons(
 	parent: HTMLElement,
 	view: Pick<MapView, "run" | "openMarkers">,
 	signal: AbortSignal,
-	before?: () => void,
+	before?: () => boolean,
+	actions = MULTI_ACTIONS,
 ): Map<string, HTMLButtonElement> {
 	const out = new Map<string, HTMLButtonElement>();
-	for (const a of MULTI_ACTIONS) {
+	for (const a of actions) {
 		const label = t(a.label);
 		const b = parent.createEl("button", { cls: "clickable-icon", attr: { [DOM.actionAttr]: a.action, "aria-label": label } });
 		setIconFrom(b, a.icon);
@@ -44,8 +43,8 @@ export function addMultiButtons(
 		b.addEventListener("click", (e) => {
 			e.preventDefault();
 			// the palette goes below the bar (spec 5.14); read where it is before a menu closes
-			const below = a.opensPalette ? parent.getBoundingClientRect() : null;
-			before?.();
+			const below = a.opensPalette && !parent.hasClass(DOM.nodeMenu) ? parent.getBoundingClientRect() : null;
+			if (before?.() === false) return;
 			if (below) view.openMarkers({ below });
 			else view.run(a.command);
 		}, { signal });
@@ -67,115 +66,142 @@ export function enableMultiButtons(buttons: ReadonlyMap<string, HTMLButtonElemen
 }
 
 export class MultiActionBar {
-	private readonly view: MapView;
 	private readonly parent: HTMLElement;
-	/** Null on touch devices: the node toolbar takes these buttons there (spec 4.2). */
-	private readonly bar: HTMLElement | null;
-	private readonly menu: HTMLElement;
+	private readonly view: MapView;
+	private readonly floating: boolean;
+	private readonly bar: HTMLElement;
+	private context: { id: string; at: Point; ids: readonly string[] } | null = null;
 	private readonly abort = new AbortController();
 	private frame: number | null = null;
 	/** Selection box in world units and the available area, from the last time the map was drawn. */
 	private box: Rect | null = null;
 	private area: Rect | null = null;
+	private bounds = screenArea(0, 0);
+	private covers: Rect[] = [];
 	private size = { width: 0, height: 0 };
-	private menuShown = false;
-	private barButtons = new Map<string, HTMLButtonElement>();
-	private menuButtons = new Map<string, HTMLButtonElement>();
+	private readonly buttons: Map<string, HTMLButtonElement>;
 
 	constructor(parent: HTMLElement, view: MapView, floating: boolean) {
 		this.parent = parent;
 		this.view = view;
-		const signal = this.abort.signal;
-		this.bar = floating ? parent.createDiv({ cls: DOM.multiBar }) : null;
-		if (this.bar) this.barButtons = addMultiButtons(this.bar, view, signal);
-		this.menu = parent.createDiv({ cls: DOM.multiMenu });
-		this.menu.hide();
-		this.menuButtons = addMultiButtons(this.menu, view, signal, () => this.hideMenu());
+		this.floating = floating;
+		this.bar = parent.createDiv({ cls: floating ? DOM.multiBar : DOM.nodeMenu });
+		if (!floating) this.bar.hide();
+		const actions = [...SINGLE_ACTIONS, ...MULTI_ACTIONS];
+		this.buttons = addMultiButtons(this.bar, view, this.abort.signal, () => {
+			const current = this.context;
+			this.hideMenu();
+			return !current || current.ids === this.view.session.view.selection.ids;
+		}, actions);
 	}
 
 	get isMenuOpen(): boolean {
-		return this.menuShown;
+		return this.context !== null;
 	}
 
-	/** Whether `target` is inside the right-click menu (a press there must not close it). */
+	/** A press on the toolbar must not close it before its click handler runs. */
 	ownsTarget(target: EventTarget | null): boolean {
-		return isNode(target) && this.menu.contains(target);
+		return isNode(target) && this.bar.contains(target);
 	}
 
-	/** The map was drawn or the selection changed: show or hide, and place the bar on the next frame. */
 	update(): void {
-		if (!this.bar) return;
 		this.area = null;
-		if (!this.wanted()) {
-			this.bar.removeClass(SHOWN);
-			return;
+		this.size.width = 0;
+		const ids = this.view.session.view.selection.ids;
+		if (this.context?.ids !== ids) this.context = null;
+		const multi = isMultiSelection(ids);
+		const shown = this.view.canEdit() && !this.view.isEditing() && (this.isMenuOpen || this.floating && multi);
+		this.bar.toggleClass(SHOWN, shown);
+		this.bar.toggleClass("is-contextual", this.isMenuOpen);
+		if (!this.floating) {
+			this.bar.toggleClass(DOM.nodeMenu, !multi);
+			this.bar.toggleClass(DOM.multiMenu, multi);
+			this.bar.toggle(shown);
 		}
-		enableMultiButtons(this.barButtons, this.view);
-		this.schedule();
+		if (!shown) return;
+		for (const [action, button] of this.buttons) {
+			const single = SINGLE_ACTIONS.some((a) => a.action === action);
+			button.toggle(multi ? !single : this.floating || TOUCH_ACTIONS.includes(action));
+		}
+		enableMultiButtons(this.buttons, this.view);
+		this.follow();
 	}
 
-	/** Pan or zoom: only move the bar (nothing is measured or laid out). */
+	/** Pan or zoom: project the toolbar anchor through the current viewport. */
 	follow(): void {
-		if (this.bar?.hasClass(SHOWN)) this.schedule();
-	}
-
-	/** The column of buttons at `at` (client coordinates), kept inside the view. */
-	showMenu(at: Point): void {
-		const menu = this.menu;
-		const box = this.parent.getBoundingClientRect();
-		this.menuShown = true;
-		this.bar?.removeClass(SHOWN);
-		enableMultiButtons(this.menuButtons, this.view);
-		menu.show();
-		const x = Math.min(at.x - box.left + 4, box.width - menu.offsetWidth - 4);
-		const y = Math.min(at.y - box.top, box.height - menu.offsetHeight - 4);
-		menu.setCssStyles({ left: `${Math.round(Math.max(0, x))}px`, top: `${Math.round(Math.max(0, y))}px` });
-	}
-
-	hideMenu(): void {
-		if (!this.menuShown) return;
-		this.menuShown = false;
-		this.menu.hide();
-		this.update();
-	}
-
-	destroy(): void {
-		this.abort.abort();
-		if (this.frame !== null) this.parent.win.cancelAnimationFrame(this.frame);
-		this.frame = null;
-		this.bar?.remove();
-		this.menu.remove();
-	}
-
-	private wanted(): boolean {
-		const v = this.view;
-		return v.canEdit() && !v.isEditing() && !v.isMenuOpen() && !this.menuShown && isMultiSelection(v.session.view.selection.ids);
-	}
-
-	private schedule(): void {
-		if (this.frame !== null) return;
+		if (this.frame !== null || !this.bar.hasClass(SHOWN)) return;
 		this.frame = this.parent.win.requestAnimationFrame(() => {
 			this.frame = null;
 			this.place();
 		});
 	}
 
+	showMenu(id: string, at: Point): void {
+		const { left, top } = this.parent.getBoundingClientRect();
+		this.context = { id, at: { x: at.x - left, y: at.y - top }, ids: this.view.session.view.selection.ids };
+		this.update();
+	}
+
+	hideMenu(): void {
+		if (this.context === null) return;
+		this.context = null;
+		this.update();
+	}
+
+	destroy(): void {
+		this.abort.abort();
+		if (this.frame !== null) this.parent.win.cancelAnimationFrame(this.frame);
+		this.bar.remove();
+	}
+
 	private place(): void {
 		const bar = this.bar;
-		const r = this.view.renderer;
-		if (!bar || !r || !this.wanted()) {
-			bar?.removeClass(SHOWN);
+		if (!bar.hasClass(SHOWN)) return;
+		const context = this.context;
+		if (!this.floating && context) {
+			let { x, y } = context.at;
+			if (bar.hasClass(DOM.nodeMenu)) {
+				const id = context.id;
+				const node = this.view.renderer?.nodeElement(id)?.getBoundingClientRect();
+				if (node) {
+					const pane = this.parent.getBoundingClientRect();
+					x = (this.view.nodeSide(id) === "left" ? node.left - bar.offsetWidth - GAP : node.right + GAP) - pane.left;
+					y = node.top - pane.top;
+				}
+			} else {
+				x += 4;
+				y += 4;
+			}
+			x = Math.max(0, Math.min(x, this.parent.clientWidth - bar.offsetWidth));
+			y = Math.max(0, Math.min(y, this.parent.clientHeight - bar.offsetHeight));
+			bar.setCssStyles({ left: `${x}px`, top: `${y}px` });
 			return;
 		}
+		const r = this.view.renderer;
+		if (!r) return;
 		if (this.area === null) {
-			this.box = this.selectionBox();
-			this.area = r.usableArea();
+			this.box = context ? r.layoutSnapshot()?.nodes.get(context.id) ?? null : this.selectionBox();
+			this.covers = [];
+			this.area = r.usableArea(this.covers);
+			this.bounds = screenArea(this.parent.clientWidth, this.parent.clientHeight);
 		}
-		bar.addClass(SHOWN);
-		// the size never changes: read it once (not while a gesture hides the bar), so a pan reads no layout
-		if (this.size.width === 0 && bar.offsetWidth > 0) this.size = { width: bar.offsetWidth, height: bar.offsetHeight };
-		const p = barPosition(this.box ? screenRect(r.viewport, this.box) : null, this.size, this.area, GAP);
-		bar.setCssStyles({ left: `${Math.round(p.x)}px`, top: `${Math.round(p.y)}px` });
+		if (!this.size.width) {
+			bar.style.removeProperty("max-width");
+			this.size = { width: bar.offsetWidth, height: bar.offsetHeight };
+			if (!this.size.width) return; // CSS hides the bar during a gesture.
+		}
+		const box = this.box && screenRect(r.viewport, this.box);
+		const offscreen = context && (!box || !intersects(box, this.bounds));
+		bar.style.visibility = offscreen ? "hidden" : "";
+		if (offscreen) return;
+		let p = barPosition(box, this.size, this.bounds, GAP);
+		let maxWidth = "";
+		if (this.covers.some((cover) => intersects(cover, { ...p, ...this.size }))) {
+			const width = Math.max(1, this.area.width - 2 * GAP);
+			p = barPosition(box, { ...this.size, width: Math.min(width, this.size.width) }, this.area, GAP, this.bounds);
+			maxWidth = `${width}px`;
+		}
+		bar.setCssStyles({ left: `${p.x}px`, top: `${p.y}px`, maxWidth });
 	}
 
 	/** Bounding box (world) of the selected nodes that are laid out; one lookup per selected node. */

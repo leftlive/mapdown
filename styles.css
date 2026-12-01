@@ -1196,8 +1196,12 @@
 	cursor: pointer;
 }
 
-.mapdown-node-menu .clickable-icon > span {
-	display: none;
+.mapdown-node-menu [data-action="add-child"] {
+	order: -2;
+}
+
+.mapdown-node-menu [data-action="delete"] {
+	order: -1;
 }
 
 .mapdown-node-menu .clickable-icon svg {
@@ -1206,9 +1210,9 @@
 	transition: opacity 0.2s;
 }
 
-/* ---- multi-selection actions (spec 5.11) --------------------------------
-   The bar floats above the selected nodes (positioned by multiActionBar.ts);
-   the right-click column looks like the node menu. */
+/* ---- selection toolbar (spec 5.11) --------------------------------------
+   Desktop: a shared toolbar for right-click and automatic multiple selection.
+   Touch long-press menus use a column. */
 
 .mapdown-multi-bar {
 	position: absolute;
@@ -1224,6 +1228,11 @@
 
 .mapdown-multi-bar.is-shown {
 	display: flex;
+	width: max-content;
+	max-width: calc(100% - 16px);
+	box-sizing: border-box;
+	overflow-x: auto;
+	scrollbar-width: none;
 }
 
 /* out of the way while a box is dragged or nodes are moved */
@@ -1234,6 +1243,7 @@
 
 .mapdown-multi-bar .clickable-icon {
 	display: flex;
+	flex: 0 0 28px;
 	justify-content: center;
 	align-items: center;
 	width: 28px;

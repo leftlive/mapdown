@@ -554,6 +554,15 @@ export const COMMANDS: MapCommand[] = [
 		},
 	},
 	{ id: 'key:focus', name: 'Focus node', need: 'map', palette: false, run: (v) => v.toggleFocus() },
+	{
+		id: 'key:focus-menu', name: 'Focus node', need: 'selection', palette: false,
+		run: (v) => {
+			const id = v.session.view.selection.primary;
+			if (id === null) return;
+			if (v.session.view.focus === id) v.exitFocus();
+			else v.enterFocus(id);
+		},
+	},
 	// Multi-selection actions (spec 5.11) without a palette command of their own.
 	{
 		id: 'key:fold-selection',

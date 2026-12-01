@@ -64,13 +64,11 @@ import { DIRECTION_VALUES } from '../settingsModel.ts';
 import { MobileToolbar } from './mobileToolbar.ts';
 import { MultiActionBar } from './multiActionBar.ts';
 import { MarkerPalette, type PaletteOrigin } from './markerPalette.ts';
-import { isMultiSelection } from './multiActions.ts';
 import { addImageFiles, installImageDrop, openImagePicker } from './nodeImages.ts';
 import { appendLine, extensionForMime, pastedImageName } from '../nodeImage.ts';
 import { createRenderer } from './renderer.ts';
 import { SearchBar } from './search.ts';
 import { promptFrameLabel } from './labelPrompt.ts';
-import { setIconFrom } from './icons.ts';
 import { Presentation } from './presentation.ts';
 import type { Viewport } from './viewport.ts';
 import { exportMap, showExportMenu, type ExportFormat } from '../export/exporter.ts';
@@ -141,8 +139,6 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 	/** The marker palette (spec 5.14). */
 	private markerPalette: MarkerPalette | null = null;
 	private mapEl: HTMLElement | null = null;
-	private menuEl: HTMLElement | null = null;
-	private menuFor: string | null = null;
 	private pendingArrow: Arrow | null = null;
 	/** Text known to be on disk (loaded, saved by us, or read back). */
 	private savedText = '';
@@ -262,9 +258,6 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		this.renderer = createRenderer(el, this.renderHost(), this.renderEvents());
 		this.buildToolbar(el);
 		if (Platform.isMobile) this.mobileBar = new MobileToolbar(el, this);
-		this.menuEl = el.createDiv({ cls: DOM.nodeMenu });
-		this.menuEl.hide();
-		this.buildMenu(this.menuEl);
 		this.multiBar = new MultiActionBar(el, this, !Platform.isMobile);
 		this.markerPalette = new MarkerPalette(el, this);
 		installImageDrop(this);
@@ -275,7 +268,7 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		this.registerDomEvent(doc, 'pointerdown', (evt) => {
 			// a press in the marker palette keeps it (and leaves the menus as they are)
 			if (this.markerPalette?.owns(evt.target)) return;
-			if (this.menuEl && !this.menuEl.contains(evt.target as Node) && !this.multiBar?.ownsTarget(evt.target)) this.hideMenu();
+			if (!this.multiBar?.ownsTarget(evt.target)) this.hideMenu();
 		});
 		// a map card's label changed (spec 5.10)
 		this.register(this.plugin.cards.subscribe(() => this.render()));
@@ -349,6 +342,7 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		this.editing = null;
 		this.previousText.clear();
 		this.loaded = false;
+		this.hideMenu();
 		this.unsupported = false;
 		this.renamePending = false;
 		this.convertPending = false;
@@ -356,6 +350,7 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 	}
 
 	private loadText(data: string): void {
+		this.hideMenu();
 		this.data = data;
 		this.savedText = data;
 		this.editorBase = null;
@@ -1053,84 +1048,9 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		modal.open();
 	}
 
-	private buildMenu(menu: HTMLElement): void {
-		const item = (action: string, icon: string, label: string, run: (id: string) => void): void => {
-			const b = menu.createEl('button', { cls: 'clickable-icon', attr: { [DOM.actionAttr]: action, 'aria-label': label } });
-			setIconFrom(b, icon);
-			b.createSpan({ text: label });
-			b.addEventListener('click', (evt) => {
-				evt.preventDefault();
-				const id = this.menuFor;
-				this.hideMenu();
-				if (id !== null) run(id);
-			});
-		};
-		item('add-child', 'plus', t('Add child node'), (id) => {
-			this.select([id], id, false);
-			runCommand(this, 'Insert child');
-		});
-		item('delete', 'trash-2', t('Delete node'), (id) => {
-			const sel = this.session.view.selection.ids;
-			deleteSelection(this, sel.includes(id) ? [...sel] : [id]);
-		});
-		item('focus', 'focus', t('Focus node'), (id) => {
-			if (this.session.view.focus === id) this.exitFocus();
-			else this.enterFocus(id);
-		});
-		item('insert-image', 'image-plus', t('insert-image'), (id) => {
-			this.select([id], id, false);
-			runCommand(this, 'insert-image');
-		});
-		item('markers', 'smile-plus', t('markers'), (id) => {
-			if (!this.session.view.selection.ids.includes(id)) this.select([id], id, false);
-			this.openMarkers({ node: true });
-		});
-		const markers = menu.querySelector(`[${DOM.actionAttr}="markers"]`);
-		if (markers && !markers.querySelector('svg')) setIcon(markers as HTMLElement, 'smile');
-		// summaries and frames (spec 5.15): on the node, or on the selection it is part of
-		const onSelection = (id: string): void => {
-			if (!this.session.view.selection.ids.includes(id)) this.select([id], id, false);
-		};
-		item('summary', 'brackets', t('summary'), (id) => {
-			onSelection(id);
-			runCommand(this, 'add-summary');
-		});
-		item('frame', 'square-dashed', t('frame'), (id) => {
-			onSelection(id);
-			runCommand(this, 'toggle-frame');
-		});
-	}
-
-	private showMenu(id: string): void {
-		const menu = this.menuEl;
-		if (!menu || !this.canEdit()) return;
-		this.commitEdit();
-		const sel = this.session.view.selection.ids;
-		if (!sel.includes(id)) this.select([id], id, false);
-		this.menuFor = id;
-		this.markerPalette?.close();
-		this.multiBar?.hideMenu();
-		this.multiBar?.update();
-		const nodeEl = this.renderer?.nodeElement(id);
-		const box = this.contentEl.getBoundingClientRect();
-		const rect = nodeEl?.getBoundingClientRect();
-		menu.show();
-		if (rect) {
-			// Outer side of the node (5.2): left of a node left of the root, else right.
-			const left = sidesOf(this.session.doc.root, this.direction()).get(id) === 'left';
-			const top = rect.top - box.top;
-			const x = left ? rect.left - box.left - menu.offsetWidth - 8 : rect.right - box.left + 8;
-			menu.setCssStyles({ top: `${Math.round(top)}px`, left: `${Math.round(Math.max(0, x))}px` });
-		}
-	}
-
 	private hideMenu(): void {
 		this.markerPalette?.close();
-		const was = this.menuFor !== null;
-		this.menuFor = null;
-		this.menuEl?.hide();
 		this.multiBar?.hideMenu();
-		if (was) this.multiBar?.update();
 	}
 
 	/**
@@ -1155,21 +1075,14 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		return sidesOf(this.session.doc.root, this.direction()).get(id) ?? 'root';
 	}
 
-	/** Whether the node menu or the multi-selection menu is open. */
-	isMenuOpen(): boolean {
-		return this.menuFor !== null || this.multiBar?.isMenuOpen === true;
-	}
-
-	/** Right click or long press (spec 4.1): on a node of a multi-selection the multi-selection actions (5.11), else the node menu. */
+	/** A right click opens the desktop toolbar; touch opens the long-press menu. */
 	private onContextMenu(id: string, at: Point): void {
-		const sel = this.session.view.selection.ids;
-		if (!this.canEdit() || !this.multiBar || !sel.includes(id) || !isMultiSelection(sel)) {
-			this.showMenu(id);
-			return;
-		}
+		if (!this.canEdit() || !this.multiBar) return;
 		this.commitEdit();
 		this.hideMenu();
-		this.multiBar.showMenu(at);
+		if (!this.session.view.selection.ids.includes(id)) this.select([id], id, false);
+		if (!Platform.isMobile) this.renderer?.focusNode(id);
+		this.multiBar.showMenu(id, at);
 	}
 
 	/** A short message (Obsidian's notice) in the interface language. */
@@ -1206,7 +1119,7 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 	/** Give the map keyboard focus (after open or when its tab becomes active). */
 	/** Whether the selection is adjacent siblings that can take a summary (spec 5.15; one a summary covers counts). */
 	summaryFits(): boolean {
-		const ids = this.selectedInOrder().map((n) => n.id);
+		const ids = this.session.view.selection.ids;
 		return ids.length > 0 && summaryRefusal(this.session.doc, ids, this.direction()) !== 'siblings';
 	}
 
@@ -1489,7 +1402,7 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 			this.markerPalette.close();
 			return;
 		}
-		if (this.isMenuOpen()) {
+		if (this.multiBar?.isMenuOpen) {
 			this.hideMenu();
 			return;
 		}

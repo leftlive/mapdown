@@ -5,7 +5,7 @@
 // edited, which is exactly when the soft keyboard is up (plan 3.7); the
 // keyboard inset is also tracked so the bar never lies under it. With two or
 // more nodes selected the bar shows the multi-selection actions (spec 5.11)
-// instead, followed by undo and redo.
+// instead, followed by undo and redo. Text formatting is also shown for one node.
 
 import { setIcon } from "obsidian";
 import { available, COMMAND_BY_ID } from "../commands.ts";
@@ -70,7 +70,7 @@ export class MobileToolbar {
 		if (multi !== this.multiShown) {
 			this.multiShown = multi;
 			for (const [action, b] of this.buttons) b.toggle(!multi || ALWAYS.has(action));
-			for (const b of this.multi.values()) b.toggle(multi);
+			for (const [action, b] of this.multi) b.toggle(multi || /^(bold|highlight|quote)$/.test(action));
 		}
 		for (const a of MOBILE_ACTIONS) {
 			const b = this.buttons.get(a.action);

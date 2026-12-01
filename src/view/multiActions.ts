@@ -19,6 +19,13 @@ export interface MultiAction {
 	needsSiblings?: boolean;
 }
 
+/** Node-specific commands added to the desktop toolbar when one node is right-clicked. */
+export const SINGLE_ACTIONS: readonly MultiAction[] = [
+	{ action: "add-child", icon: "plus", label: "Add child node", command: "Insert child" },
+	{ action: "focus", icon: "focus", label: "Focus node", command: "key:focus-menu" },
+	{ action: "insert-image", icon: "image-plus", label: "insert-image", command: "insert-image" },
+];
+
 /** In the order of spec 5.11. */
 export const MULTI_ACTIONS: readonly MultiAction[] = [
 	{ action: "make-tasks", icon: "list-checks", label: "multi-make-tasks", command: "toggle-task-mode" },

@@ -65,12 +65,12 @@ export const DOM = {
 	/** The node menu (spec 5.2, one node selected), rendered inside the view; items carry data-action add-child, delete, focus, insert-image, markers, summary, frame. */
 	nodeMenu: 'mapdown-node-menu',
 	/**
-	 * Floating bar of the multi-selection actions (spec 5.11, desktop), inside the view; `is-shown` while
-	 * it shows. Buttons carry data-action make-tasks, bold, highlight, quote, markers, summary, frame, fold, copy, cut, delete;
+	 * Desktop toolbar, shown on right-click (`is-contextual`) or with multiple selected nodes.
+	 * Buttons use data-action; add-child, focus and insert-image apply to a single node.
 	 * `summary` is disabled unless the selection is adjacent siblings (spec 5.15).
 	 */
 	multiBar: 'mapdown-multi-bar',
-	/** The same buttons as a column at the pointer: right click on a node of a multi-selection. */
+	/** Touch long-press menu for a multiple selection. */
 	multiMenu: 'mapdown-multi-menu',
 	/** On the map layer (`.mapdown-map`) while a box selection is being dragged. */
 	boxSelecting: 'is-box-selecting',
@@ -135,7 +135,7 @@ export const DOM = {
 	rangeFrameLast: 'mapdown-range-frame-last',
 	/**
 	 * Node toolbar of the touch UI (spec 4.2); buttons carry data-action: add-child, add-sibling, edit, delete, promote,
-	 * demote, move-up, move-down, toggle-collapse, insert-image, toggle-task, markers, summary, frame, undo, redo. With two or more nodes selected
+	 * demote, move-up, move-down, toggle-collapse, insert-image, toggle-task, markers, summary, frame, bold, highlight, quote, undo, redo. With two or more nodes selected
 	 * these hide (except undo, redo) and the multi-selection buttons (5.11, class `is-multi`, data-action as on the bar) show.
 	 */
 	mobileToolbar: 'mapdown-mobile-toolbar',
@@ -325,10 +325,10 @@ export interface MapRenderer {
 	layoutParams(): { direction: LayoutDirection; palette: readonly string[]; nodeMaxWidth: number } | null;
 	scrollIntoView(id: string): void;
 	/**
-	 * The part of the map not covered by floating UI (spec 5.1, available area), in map pixels. Measures
-	 * the covering elements, so call it for one-off placements, not on every frame.
+	 * The part of the map not covered by floating UI (spec 5.1, available area), in map pixels. Appends
+	 * the measured rectangles to `covers` when provided. Call it for one-off placements, not every frame.
 	 */
-	usableArea(): Rect;
+	usableArea(covers?: Rect[]): Rect;
 	/** Current pan and zoom (a copy). */
 	readonly viewport: Viewport;
 	/** Put back a viewport read from `viewport` (leaving focus mode, spec 5.3). */

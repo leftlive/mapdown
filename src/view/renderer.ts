@@ -461,6 +461,7 @@ class Renderer implements MapRenderer {
 				const dy = (this.height - oldH) / 2;
 				if (dx !== 0 || dy !== 0) this.setViewport({ x: this.vp.x + dx, y: this.vp.y + dy, scale: this.vp.scale });
 			}
+			this.events.layoutChange?.();
 			// a map laid out while hidden kept its estimates; measure them now that it shows
 			if (this.gate.retry()) this.remeasure();
 			this.scheduleWindowCheck();
@@ -547,8 +548,8 @@ class Renderer implements MapRenderer {
 		this.refreshWindowNow();
 	}
 
-	usableArea(): Rect {
-		return this.area();
+	usableArea(covers?: Rect[]): Rect {
+		return this.area(covers);
 	}
 
 	get viewport(): Viewport {
@@ -1648,8 +1649,7 @@ class Renderer implements MapRenderer {
 	 * touch node toolbar and the minimap, where shown. Measured on each call, so only for one-off
 	 * viewport moves, never from the render loop.
 	 */
-	private area(): Rect {
-		const covers: Rect[] = [];
+	private area(covers: Rect[] = []): Rect {
 		const map = this.rootEl.getBoundingClientRect();
 		for (const cls of COVERING_UI) {
 			for (const el of Array.from(this.container.getElementsByClassName(cls))) {
