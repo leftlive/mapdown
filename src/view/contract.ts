@@ -335,11 +335,17 @@ export interface MapRenderer {
 	restoreViewport(vp: Viewport): void;
 	/** Show the focused subtree on entering focus mode (spec 5.3); no-op before the first layout. */
 	fitFocus(): void;
-	centerOn(id: string | null): void;
+	/** Centre a node; `leaveFit` goes back to 100% when the map still shows its first fit (`fitOnOpen`). */
+	centerOn(id: string | null, leaveFit?: boolean): void;
 	/** Put the world point `p` in the middle of the view (minimap jump). */
 	centerOnPoint(p: Point): void;
 	zoomBy(factor: number, at?: Point): void;
 	fit(maxZoom?: number): void;
+	/**
+	 * First view of a note just opened: the whole map fitted (never above 100%). Waits for a size when
+	 * the view is hidden, and fits again while late content changes the layout, until the view or model changes.
+	 */
+	fitOnOpen(): void;
 	/**
 	 * Presentation mode (spec 5.13): the look around the current node, null to end it. Only classes
 	 * change (no new nodes; nodes drawn later get them too). While set, selection and search highlights

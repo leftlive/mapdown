@@ -29,6 +29,8 @@ export interface MapdownSettings {
 	branchStyle: BranchStyle;
 	nodeGlowSize: number;
 	nodeMaxWidth: number;
+	/** Fit the whole map in the window when a note opens, instead of centring the root at 100%. */
+	fitOnOpen: boolean;
 	focusOnMove: boolean;
 	focusOverlayOpacity: number;
 	focusGlowSize: number;
@@ -59,6 +61,7 @@ export const DEFAULT_SETTINGS: Readonly<MapdownSettings> = {
 	branchStyle: 'line',
 	nodeGlowSize: 10,
 	nodeMaxWidth: 800,
+	fitOnOpen: false,
 	focusOnMove: false,
 	focusOverlayOpacity: 0.4,
 	focusGlowSize: 150,
@@ -128,6 +131,7 @@ export function normalizeSettings(raw: unknown): MapdownSettings {
 		branchStyle: oneOf(r.branchStyle, BRANCH_STYLES, d.branchStyle),
 		nodeGlowSize: num(r.nodeGlowSize, d.nodeGlowSize, 0, 24, 1),
 		nodeMaxWidth: num(r.nodeMaxWidth, d.nodeMaxWidth, 240, 1200, 20),
+		fitOnOpen: bool(r.fitOnOpen, d.fitOnOpen),
 		focusOnMove: bool(r.focusOnMove, d.focusOnMove),
 		focusOverlayOpacity: num(r.focusOverlayOpacity, d.focusOverlayOpacity, 0, 0.8),
 		focusGlowSize: num(r.focusGlowSize, d.focusGlowSize, 0, 400, 10),

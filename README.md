@@ -121,6 +121,7 @@ Every action is also a command, so you can find it in the command palette and as
 | Heading levels | How many top levels are saved as Markdown headings; deeper nodes become list items |
 | Font size | Base text size; each level scales from it |
 | Node glow and maximum width | How selected nodes glow and where long text wraps |
+| Fit to window when opening | Show the whole map when a note opens, instead of the root at 100% |
 | Default layout direction | Both sides, right, left, clockwise or downward, for maps that have not set their own |
 | Branch colors | Color preset for branches |
 | Branch color style | Edges only, borders, or tinted nodes |

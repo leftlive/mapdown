@@ -89,6 +89,7 @@ export class MapdownSettingTab extends PluginSettingTab {
 					}),
 					this.row('layoutDirect', { type: 'dropdown', options: labelled('dir', DIRECTION_VALUES) }),
 					slider('nodeMaxWidth', 240, 1200, 20),
+					this.row('fitOnOpen', { type: 'toggle' }),
 				],
 			},
 			{
