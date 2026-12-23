@@ -117,21 +117,28 @@ Every action is also a command, so you can find it in the command palette and as
 
 | Setting | What it does |
 | --- | --- |
-| Canvas size and background | Size and color of the map canvas |
-| Heading levels | How many top levels are saved as Markdown headings; deeper nodes become list items |
-| Font size | Base text size; each level scales from it |
-| Node glow and maximum width | How selected nodes glow and where long text wraps |
+| **Layout and text** |  |
 | Default layout direction | Both sides, right, left, clockwise or downward, for maps that have not set their own |
-| Branch colors | Color preset for branches |
-| Branch color style | Edges only, borders, or tinted nodes |
-| Center after moving | Recenter on a node after it moves |
-| Focus overlay and glow | How strongly Focus Mode dims the rest of the map |
-| Link preview and open mode | Hover previews, and where clicked links open |
-| Sync selection with Markdown | Turn the text–map selection sync on or off |
+| Maximum node width | Where long text wraps |
+| Font size | Base text size; each level scales from it |
+| Same font size for all nodes | Show every level at the base size |
+| **Colors and appearance** |  |
+| Branch colors, and where they show | Color preset, and whether it colors the lines only, node borders, or tinted nodes |
+| Canvas background color | Follows the theme when empty |
+| Node glow | Size of the branch-colored glow; 0 turns it off |
 | Show task progress | Show `done/total` on nodes with tasks below them |
-| Embedded maps and height | Show `![[map]]` as a map, and how tall it is |
-| Tidy map notes in Markdown | Range lines, boundary labels and a one-line summary of the map properties in Markdown view |
-| Export location | Ask where to save each time, or save next to the note |
+| Focus Mode: background dimming and node glow | How Focus Mode looks |
+| **Actions and links** |  |
+| Center a node after moving it | Recenter on a node after a move command |
+| Internal links | Where clicked links open, and hover previews |
+| **Working with Markdown** |  |
+| Sync selection in split view | Selecting in the map or the text follows in the other |
+| Simplify map notes in Markdown | Hide block ids, show range lines and boundary labels, and sum up the map properties in one line |
+| Heading levels for new nodes | How many top levels are written as Markdown headings; deeper nodes become list items |
+| Back up a note before converting it | Keep a copy of the original |
+| **Embedding and export** |  |
+| Embedded maps | Show `![[map]]` as a map, and how tall it is |
+| Save exported files | Ask each time, or save next to the note |
 
 Changes apply to open maps right away, and every setting can be found with Obsidian's settings search.
 

@@ -80,11 +80,12 @@ export const VIEW_TYPE = 'mindmapViewUpgraded';
 export function settingsLook(
 	s: MapdownSettings,
 	direction: LayoutDirection = s.layoutDirect,
-): Pick<RenderModel, 'direction' | 'palette' | 'fontSize' | 'nodeMaxWidth' | 'nodeGlowSize' | 'branchStyle' | 'placeholder'> {
+): Pick<RenderModel, 'direction' | 'palette' | 'fontSize' | 'uniformFontSize' | 'nodeMaxWidth' | 'nodeGlowSize' | 'branchStyle' | 'placeholder'> {
 	return {
 		direction,
 		palette: s.strokeArray && s.strokeArray.length > 0 ? s.strokeArray : DEFAULT_PALETTE,
 		fontSize: s.fontSize,
+		uniformFontSize: s.uniformFontSize,
 		nodeMaxWidth: s.nodeMaxWidth,
 		nodeGlowSize: s.nodeGlowSize,
 		branchStyle: s.branchStyle,

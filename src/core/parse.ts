@@ -207,8 +207,9 @@ function isLayoutDirection(v: unknown): v is LayoutDirection {
 }
 
 function readState(value: string, block: readonly string[]): MindmarkState | 'invalid' | 'unsupported' {
-	const isBlock = FM_KEY.test((block[0] ?? '').trim());
-	const parsed = isBlock ? parseYamlBlock(block) : parseYamlFlow(value);
+	// JSON and flow style first, so a flow value on the next line is not taken for a block.
+	let parsed = parseYamlFlow(value);
+	if (block.length > 0 && !(parsed.ok && typeof parsed.value === 'object' && parsed.value !== null)) parsed = parseYamlBlock(block);
 	if (!parsed.ok) return 'invalid';
 	const obj = parsed.value;
 	if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return 'invalid';

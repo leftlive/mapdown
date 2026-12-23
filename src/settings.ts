@@ -1,7 +1,7 @@
 // Settings (behaviour spec section 8): key names, types and defaults are those
 // of 0.3.0. Values read from data.json are kept as they are when valid,
 // clamped to range when out of range, and replaced by the default when of the
-// wrong type. Keys this version does not define (theme, color, exportMdModel,
+// wrong type. Keys this version does not define (theme, color, exportMdModel, canvasSize,
 // anything else) are carried through untouched when saving.
 
 import type { LayoutDirection } from './core/types.ts';
@@ -20,7 +20,8 @@ export interface MapdownSettings {
 	/** Whether the one-time conversion settings have been confirmed. */
 	conversionSetupDone: boolean;
 	fontSize: number;
-	canvasSize: number;
+	/** 1.4.4: every node at `fontSize`, no steps between levels. */
+	uniformFontSize: boolean;
 	background: string;
 	layoutDirect: LayoutDirection;
 	layout: string;
@@ -52,7 +53,7 @@ export const DEFAULT_SETTINGS: Readonly<MapdownSettings> = {
 	backupOnConvert: true,
 	conversionSetupDone: false,
 	fontSize: 16,
-	canvasSize: 8000,
+	uniformFontSize: false,
 	background: 'transparent',
 	layoutDirect: 'mindmap',
 	layout: 'mindmap',
@@ -72,7 +73,6 @@ export const DEFAULT_SETTINGS: Readonly<MapdownSettings> = {
 	markdownNotes: true,
 };
 
-export const CANVAS_SIZES = [4000, 6000, 8000, 10000, 12000, 16000, 20000, 30000, 36000] as const;
 const DIRECTIONS: readonly LayoutDirection[] = ['mindmap', 'right', 'left', 'clockwise', 'down'];
 const LINK_MODES: readonly LinkOpenMode[] = ['current', 'tab', 'window'];
 export const BRANCH_STYLES: readonly BranchStyle[] = ['line', 'border', 'tint'];
@@ -107,21 +107,17 @@ const bool = (v: unknown, def: boolean): boolean => (typeof v === 'boolean' ? v 
 
 /**
  * Settings from the raw contents of data.json. headLevel follows the format
- * contract 5 (not a number: use the default). Out-of-list canvas sizes snap to the nearest
- * allowed size.
+ * contract 5 (not a number: use the default).
  */
 export function normalizeSettings(raw: unknown): MapdownSettings {
 	const r = raw !== null && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
 	const d = DEFAULT_SETTINGS;
-	const canvas = isNum(r.canvasSize)
-		? CANVAS_SIZES.reduce((best, s) => (Math.abs(s - (r.canvasSize as number)) < Math.abs(best - (r.canvasSize as number)) ? s : best), CANVAS_SIZES[0] as number)
-		: d.canvasSize;
 	const out: MapdownSettings = {
 		headLevel: num(r.headLevel, d.headLevel, 0, 6, undefined, true),
 		backupOnConvert: bool(r.backupOnConvert, d.backupOnConvert),
 		conversionSetupDone: bool(r.conversionSetupDone, d.conversionSetupDone),
 		fontSize: num(r.fontSize, d.fontSize, 8, 72),
-		canvasSize: canvas,
+		uniformFontSize: bool(r.uniformFontSize, d.uniformFontSize),
 		background: typeof r.background === 'string' ? r.background : d.background,
 		layoutDirect: oneOf(r.layoutDirect, DIRECTIONS, d.layoutDirect),
 		layout: typeof r.layout === 'string' ? r.layout : d.layout,

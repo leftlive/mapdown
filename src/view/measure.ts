@@ -117,11 +117,11 @@ export interface NodeFont {
 	radius: number;
 }
 
-/** Font and box metrics of a node at `depth` (feature doc: per-level look). */
-export function fontFor(depth: number, base: number): NodeFont {
+/** Font and box metrics of a node at `depth` (feature doc: per-level look); `uniform`: every level at `base` px. */
+export function fontFor(depth: number, base: number, uniform = false): NodeFont {
 	const level = Math.min(Math.max(0, depth), NODE_LEVELS.length - 1);
 	const l = NODE_LEVELS[level];
-	return { px: Math.round(base * l.scale), weight: l.weight, level, padX: l.padX, padY: l.padY, radius: l.radius };
+	return { px: uniform ? base : Math.round(base * l.scale), weight: l.weight, level, padX: l.padX, padY: l.padY, radius: l.radius };
 }
 
 /** Horizontal padding plus border of a node, both sides. */

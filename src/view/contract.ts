@@ -212,6 +212,8 @@ export interface RenderModel {
 	direction: LayoutDirection;
 	palette: readonly string[];
 	fontSize: number;
+	/** Every level at `fontSize` instead of scaled by level. */
+	uniformFontSize: boolean;
 	nodeMaxWidth: number;
 	nodeGlowSize: number;
 	/** Branch colour style (spec 5.12); absent means `line`. Switching it only changes classes, no layout. */

@@ -843,7 +843,7 @@ class Renderer implements MapRenderer {
 		const baseDepth = start === model.root ? 0 : depthOf(model.root, start.id);
 		while (stack.length > 0) {
 			const { node, depth, parent } = stack.pop() as { node: MapNode; depth: number; parent: string | null };
-			const font = fontFor(baseDepth + depth, model.fontSize);
+			const font = fontFor(baseDepth + depth, model.fontSize, model.uniformFontSize);
 			// a task's `[ ]` is drawn as a checkbox, the markers after it on their own (spec 5.9, 5.14);
 			// plain or rich is decided on the rest
 			const task = taskOf(node.text, node.kind);
@@ -939,7 +939,7 @@ class Renderer implements MapRenderer {
 	private sizeAtDepth(id: string, depth: number): Size {
 		const item = this.items.get(id) as Item;
 		const model = this.model as RenderModel;
-		const font = fontFor(this.baseDepth + depth, model.fontSize);
+		const font = fontFor(this.baseDepth + depth, model.fontSize, model.uniformFontSize);
 		if (font.level === item.font.level) return this.sizeOf(item);
 		const key = contentKey(item.node, item.plain, drawnKey(item), item.decor, font, model.nodeMaxWidth);
 		return this.sizes.get(key) ?? this.estimate(item, font);
