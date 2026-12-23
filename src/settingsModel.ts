@@ -115,6 +115,7 @@ export function applySetting(current: MapdownSettings, key: SettingKey, value: u
 			next.focusOverlayOpacity = clampStep(n, 0, 80, 5) / 100;
 			return next;
 		}
+		case 'fitOnOpen':
 		case 'focusOnMove':
 		case 'enableLinkPreview':
 		case 'syncSelection':

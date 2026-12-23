@@ -122,6 +122,7 @@ Every action is also a command, so you can find it in the command palette and as
 | Maximum node width | Where long text wraps |
 | Font size | Base text size; each level scales from it |
 | Same font size for all nodes | Show every level at the base size |
+| Fit to window when opening | Show the whole map when a note opens, instead of the root at 100% |
 | **Colors and appearance** |  |
 | Branch colors, and where they show | Color preset, and whether it colors the lines only, node borders, or tinted nodes |
 | Canvas background color | Follows the theme when empty |

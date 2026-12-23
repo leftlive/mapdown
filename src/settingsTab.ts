@@ -87,6 +87,7 @@ export class MapdownSettingTab extends PluginSettingTab {
 					validate: (v: string) => (parseFontSize(v) === null ? t('set-fontSize-invalid') : undefined),
 				}),
 				this.row('uniformFontSize', { type: 'toggle' }),
+				this.row('fitOnOpen', { type: 'toggle' }),
 			]),
 			group('set-group-appearance', [
 				{

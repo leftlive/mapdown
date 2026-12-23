@@ -369,6 +369,8 @@ class Renderer implements MapRenderer {
 	private animTimer: number | null = null;
 	private centered = false;
 	private userMoved = false;
+	/** A note opened with `fitOnOpen` and nothing has moved the view since. */
+	private keepFitted = false;
 	private destroyed = false;
 	private measureCtx: CanvasRenderingContext2D | null = null;
 	private measureFont = "";
@@ -455,6 +457,7 @@ class Renderer implements MapRenderer {
 			if (!this.centered && !this.userMoved && this.width > 0 && this.lay) this.place();
 			// presenting: the current step is framed again in the new size (spec 5.13)
 			else if (this.presentCam && this.width > 0 && this.height > 0) this.aimPresentation(false);
+			else if (this.keepFitted) this.refit();
 			else if (oldW > 0 && oldH > 0 && this.width > 0 && this.height > 0) {
 				// Keep the point at the middle of the view in the middle when the pane resizes (split, sidebar).
 				const dx = (this.width - oldW) / 2;
@@ -487,6 +490,9 @@ class Renderer implements MapRenderer {
 
 	update(model: RenderModel, opts?: { anchorId?: string | null; animate?: boolean }): void {
 		if (this.destroyed) return;
+		// a map opened while hidden still waits for its first fit
+		const waiting = this.keepFitted && !this.centered;
+		this.keepFitted = false;
 		const anchorId = opts?.anchorId ?? null;
 		const anchorBefore = anchorId ? this.lay?.nodes.get(anchorId) ?? null : null;
 		const settingsChanged =
@@ -508,12 +514,15 @@ class Renderer implements MapRenderer {
 		this.buildItems(model);
 		if (this.edit && !this.items.has(this.edit.id)) this.stopEditing();
 		this.render({ anchorId, anchorBefore, animate: (opts?.animate ?? false) || flight !== null });
+		this.keepFitted = waiting;
 		if (!this.centered && !this.userMoved && this.width > 0) this.place();
 	}
 
 	/** First view: the root centred, or for a read-only map (embed, spec 5.10) the whole drawing fitted, never above 100%. */
 	private place(): void {
-		if (!this.model?.readOnly) {
+		if (this.keepFitted) {
+			this.refit();
+		} else if (!this.model?.readOnly) {
 			this.centerOn(null);
 		} else if (this.lay) {
 			this.fit();
@@ -571,17 +580,18 @@ class Renderer implements MapRenderer {
 		this.refreshWindowNow();
 	}
 
-	centerOn(id: string | null): void {
+	centerOn(id: string | null, leaveFit = false): void {
 		const lay = this.lay;
 		if (!lay) return;
 		const p = lay.nodes.get(id ?? this.layoutRoot ?? "") ?? (this.layoutRoot ? lay.nodes.get(this.layoutRoot) : undefined);
 		if (!p) return;
 		if (this.width > 0) this.centered = true;
 		const area = this.area();
+		const from = leaveFit && this.keepFitted ? { ...this.vp, scale: 1 } : this.vp;
 		const isRoot = !!this.model && (id ?? this.model.root.id) === this.model.root.id && this.layoutRoot === this.model.root.id;
 		// Downward layout (spec 9.1): the root goes to the top so the subtree has room below it.
 		const top = isRoot && this.model?.direction === "down";
-		this.setViewport(top ? topOnRect(this.vp, p, area, Math.max(area.height * 0.1, FIT_PAD)) : centerOnRect(this.vp, p, area));
+		this.setViewport(top ? topOnRect(from, p, area, Math.max(area.height * 0.1, FIT_PAD)) : centerOnRect(from, p, area));
 		this.refreshWindowNow();
 	}
 
@@ -603,6 +613,23 @@ class Renderer implements MapRenderer {
 		this.userMoved = true;
 		this.setViewport(fitBounds(this.lay.bounds, this.area(), FIT_PAD, maxZoom));
 		this.refreshWindowNow();
+	}
+
+	fitOnOpen(): void {
+		this.keepFitted = true;
+		this.centered = false;
+		this.userMoved = false;
+		this.refit();
+	}
+
+	/** Fit again after a resize or a late measurement, while `keepFitted` holds. */
+	private refit(): void {
+		if (!this.lay || this.present || this.width <= 0 || this.height <= 0) return;
+		this.centered = true;
+		this.setViewport(fitBounds(this.lay.bounds, this.area(), FIT_PAD, 1));
+		this.refreshWindowNow();
+		// setViewport ends it for every other move
+		this.keepFitted = true;
 	}
 
 	setPresentation(look: PresentLook | null): void {
@@ -711,6 +738,8 @@ class Renderer implements MapRenderer {
 
 	startEditing(id: string, text: string, caret: "end" | "all"): EditorHandle {
 		this.stopEditing();
+		// the view must not jump while the user types
+		this.keepFitted = false;
 		const item = this.items.get(id);
 		if (!item) throw new Error(`Node ${id} is not visible`);
 		this.editId = id;
@@ -1353,7 +1382,15 @@ class Renderer implements MapRenderer {
 	/** Lays out again; every node in the DOM without a real size is measured on the way. */
 	private remeasure(): void {
 		if (this.destroyed || !this.model) return;
+		this.renderSettled();
+	}
+
+	/** Lay out again after late measurements; a map still in its first fit is fitted to the new size. */
+	private renderSettled(): void {
+		const fitted = this.keepFitted;
 		this.render({ anchorId: this.settleAnchor(), animate: false });
+		this.keepFitted = fitted;
+		if (fitted) this.refit();
 	}
 
 	private writeNodes(model: RenderModel, lay: LayoutResult, dom: ReadonlySet<string>, entering: Set<string> | null): void {
@@ -1664,6 +1701,7 @@ class Renderer implements MapRenderer {
 	private setViewport(vp: Viewport): void {
 		if (vp.x === this.vp.x && vp.y === this.vp.y && vp.scale === this.vp.scale) return;
 		this.vp = vp;
+		this.keepFitted = false;
 		this.applyTransform();
 		this.events.viewportChange();
 		this.scheduleWindowCheck();
@@ -1769,7 +1807,7 @@ class Renderer implements MapRenderer {
 		const windowCheck = this.windowCheck;
 		this.windowCheck = false;
 		if (changed) {
-			this.render({ anchorId: this.settleAnchor(), animate: false });
+			this.renderSettled();
 		} else if (windowCheck) {
 			this.refreshWindowNow();
 		}

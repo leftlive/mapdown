@@ -374,9 +374,10 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		this.sync.reset(root);
 		this.loaded = true;
 		this.render();
-		this.renderer?.centerOn(root);
 		const line = this.pendingLine;
 		this.pendingLine = null;
+		if (this.plugin.settings.fitOnOpen && line === null) this.renderer?.fitOnOpen();
+		else this.renderer?.centerOn(root);
 		if (line !== null) this.revealLine(line);
 		if (this.syncOnLoad) {
 			this.syncOnLoad = false;
@@ -395,6 +396,8 @@ export class MapView extends TextFileView implements KeyTarget, HoverParent {
 		}
 		const id = nodeAtLine(this.session.doc, line)?.id;
 		if (!id) return;
+		// before select: its update ends the first fit
+		this.renderer?.centerOn(id, true);
 		this.select([id], id, false);
 		this.renderer?.centerOn(id);
 	}
