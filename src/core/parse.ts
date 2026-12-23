@@ -148,6 +148,7 @@ export function parseFrontmatter(text: string): Frontmatter | null {
 	let isMindmap = false;
 	let stateRange: Range | null = null;
 	let stateValue: string | null = null;
+	let stateBlock: string[] = [];
 	for (let i = 1; i < close; i++) {
 		const line = lines[i];
 		if (!line) continue;
@@ -162,22 +163,26 @@ export function parseFrontmatter(text: string): Frontmatter | null {
 			// trailing blank lines are not part of the value.
 			let last = i;
 			const parts = [value];
+			const block: string[] = [];
 			for (let j = i + 1; j < close; j++) {
 				const t = lines[j]?.text ?? '';
 				if (isBlank(t)) continue;
 				if (!isSpace(t[0])) break;
 				last = j;
 				parts.push(t.trim());
+				block.push(t);
 			}
 			stateRange = { from: line.from, to: lines[last]?.to ?? line.to };
 			stateValue = parts.join(' ').trim();
+			// Obsidian rewrites the value as block YAML when any property changes.
+			if (value === '' || value.startsWith('#')) stateBlock = block;
 		}
 	}
 
 	let state: MindmarkState | null = { version: 1, collapsed: [], extra: {} };
 	let stateError: Frontmatter['stateError'] = null;
 	if (stateValue !== null) {
-		const read = readState(stateValue);
+		const read = readState(stateValue, stateBlock);
 		state = typeof read === 'string' ? null : read;
 		stateError = typeof read === 'string' ? read : null;
 	}
@@ -201,8 +206,9 @@ function isLayoutDirection(v: unknown): v is LayoutDirection {
 	return typeof v === 'string' && LAYOUT_DIRECTIONS.has(v);
 }
 
-function readState(value: string): MindmarkState | 'invalid' | 'unsupported' {
-	const parsed = parseYamlFlow(value);
+function readState(value: string, block: readonly string[]): MindmarkState | 'invalid' | 'unsupported' {
+	const isBlock = FM_KEY.test((block[0] ?? '').trim());
+	const parsed = isBlock ? parseYamlBlock(block) : parseYamlFlow(value);
 	if (!parsed.ok) return 'invalid';
 	const obj = parsed.value;
 	if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return 'invalid';
@@ -314,6 +320,65 @@ function parseYamlFlow(src: string): Flow {
 		ws();
 		if (i < src.length && src[i] !== '#') return { ok: false };
 		return { ok: true, value };
+	} catch {
+		return { ok: false };
+	}
+}
+
+/**
+ * A block mapping, as Obsidian writes it: nested mappings, and lists of
+ * scalars or flow nodes. Anything else (block scalars, lists of mappings,
+ * anchors) is not ok. `lines` holds no blank lines.
+ */
+function parseYamlBlock(lines: readonly string[]): Flow {
+	const rows = lines
+		.map((line) => ({ indent: line.length - line.trimStart().length, text: line.trim() }))
+		.filter((row) => !row.text.startsWith('#'));
+	let i = 0;
+	const fail = (): never => {
+		throw new SyntaxError('block');
+	};
+	const inline = (src: string): unknown => {
+		if (/^[|>&*!]/.test(src)) fail();
+		const quoted = /^["'[{]/.test(src);
+		const plain = quoted ? src : src.replace(/[ \t]+#.*$/, '');
+		// Flow indicators are ordinary characters in a plain block scalar.
+		if (!quoted && /[,{}[\]]/.test(plain)) return plain;
+		const read = parseYamlFlow(`[${plain}]`);
+		return read.ok && Array.isArray(read.value) ? (read.value[0] ?? null) : fail();
+	};
+	const isItem = (text: string): boolean => /^-(?:[ \t]|$)/.test(text);
+	const list = (indent: number): unknown[] => {
+		const out: unknown[] = [];
+		for (let row = rows[i]; row && row.indent === indent && isItem(row.text); row = rows[i]) {
+			const item = row.text.slice(1).trim();
+			if (item === '' || isItem(item) || FM_KEY.test(item)) fail();
+			out.push(inline(item));
+			i++;
+		}
+		return out;
+	};
+	const map = (indent: number): Record<string, unknown> => {
+		const out: Record<string, unknown> = {};
+		for (let row = rows[i]; row && row.indent === indent && !isItem(row.text); row = rows[i]) {
+			const m = FM_KEY.exec(row.text) ?? fail();
+			const src = (m[3] ?? '').trim();
+			i++;
+			let value: unknown = null;
+			if (src !== '' && !src.startsWith('#')) value = inline(src);
+			else {
+				const next = rows[i];
+				// A list may sit at the same indent as its key.
+				if (next && next.indent >= indent && isItem(next.text)) value = list(next.indent);
+				else if (next && next.indent > indent) value = map(next.indent);
+			}
+			Object.defineProperty(out, m[2] ?? '', { value, enumerable: true, writable: true, configurable: true });
+		}
+		return out;
+	};
+	try {
+		const value = map(rows[0]?.indent ?? 0);
+		return i === rows.length ? { ok: true, value } : { ok: false };
 	} catch {
 		return { ok: false };
 	}
