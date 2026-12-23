@@ -259,7 +259,7 @@ async function runExport(ctx: Context, lay: LayoutResult, format: ExportFormat, 
 		const entry = index.get(id);
 		const blocks = blocksOf.get(id);
 		if (!entry || !blocks) continue;
-		const font = fontFor(entry.depth, settings.fontSize);
+		const font = fontFor(entry.depth, settings.fontSize, settings.uniformFontSize);
 		const isVirtualRoot = entry.node === ctx.view.session.doc.root && ctx.view.session.doc.virtualRoot;
 		const parts = nodeParts(isVirtualRoot ? ctx.view.session.rootName : entry.node.text, entry.node.kind, tasks, entry.node === ctx.view.session.doc.root);
 		const task = parts.task;
@@ -334,7 +334,7 @@ async function runExport(ctx: Context, lay: LayoutResult, format: ExportFormat, 
 	}
 	const frames = drawn.frames.map((box) => {
 		const entry = index.get(box.id);
-		return { box, label: entry?.node.frame?.label ?? '', fontPx: labelFont(fontFor(entry?.depth ?? 1, settings.fontSize)).px };
+		return { box, label: entry?.node.frame?.label ?? '', fontPx: labelFont(fontFor(entry?.depth ?? 1, settings.fontSize, settings.uniformFontSize)).px };
 	});
 	const scene: Scene = { box: exportBox(drawn.bounds), nodes, edges: drawn.edges, rootId, theme, branchStyle: settings.branchStyle, braces: drawn.braces, frames };
 	const folder = folderOf(ctx.file.path);
@@ -637,7 +637,7 @@ export async function canvasNodeSizes(view: MapView, file: TFile, signal: AbortS
 			images.set(key, await loadImage(ctx, b));
 			check(ctx);
 		}
-		const font = fontFor(entry.depth, settings.fontSize);
+		const font = fontFor(entry.depth, settings.fontSize, settings.uniformFontSize);
 		const count = counts?.get(id);
 		const label = count ? `${count.done}/${count.total}` : null;
 		const { side: base } = nodeSide(parts, label, font, (s, px, weight) => measurer.text(s, {}, px, weight));

@@ -2,7 +2,7 @@
 // control produces (strings, slider positions, palette names) into validated
 // settings, and back. No Obsidian imports, so it is unit-tested directly.
 
-import { CANVAS_SIZES, DEFAULT_SETTINGS, PALETTES, type MapdownSettings } from './settings.ts';
+import { DEFAULT_SETTINGS, PALETTES, type MapdownSettings } from './settings.ts';
 
 export const FONT_SIZE_MIN = 8;
 export const FONT_SIZE_MAX = 72;
@@ -54,12 +54,6 @@ export function applySetting(current: MapdownSettings, key: SettingKey, value: u
 			const n = typeof value === 'number' ? (value >= FONT_SIZE_MIN && value <= FONT_SIZE_MAX ? value : null) : typeof value === 'string' ? parseFontSize(value) : null;
 			if (n === null) return null;
 			next.fontSize = n;
-			return next;
-		}
-		case 'canvasSize': {
-			const n = finite(value);
-			if (n === null || !(CANVAS_SIZES as readonly number[]).includes(n)) return null;
-			next.canvasSize = n;
 			return next;
 		}
 		case 'background':
@@ -125,6 +119,7 @@ export function applySetting(current: MapdownSettings, key: SettingKey, value: u
 		case 'focusOnMove':
 		case 'enableLinkPreview':
 		case 'syncSelection':
+		case 'uniformFontSize':
 		case 'showTaskProgress':
 		case 'embedMaps':
 		case 'markdownNotes':
@@ -147,11 +142,13 @@ export function paletteKey(strokeArray: readonly string[] | undefined): string |
 export function controlValue(s: MapdownSettings, key: SettingKey): unknown {
 	switch (key) {
 		case 'headLevel':
-		case 'canvasSize':
 		case 'fontSize':
 			return String(s[key]);
 		case 'focusOverlayOpacity':
 			return Math.round(s.focusOverlayOpacity * 100);
+		case 'background':
+			// the default shows as an empty box: "follow the theme"
+			return s.background === 'transparent' ? '' : s.background;
 		case 'strokeArray':
 			return paletteKey(s.strokeArray);
 		default:

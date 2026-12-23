@@ -1300,6 +1300,12 @@
 	font-size: var(--font-ui-smaller);
 }
 
+.mapdown-setting-value {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	font-variant-numeric: tabular-nums;
+}
+
 .mapdown-invalid {
 	border-color: var(--background-modifier-error);
 }

@@ -15,7 +15,7 @@ import {
 import { DEFAULT_PALETTE } from './core/layout.ts';
 import { t, type StringKey } from './i18n.ts';
 import type MapdownPlugin from './main.ts';
-import { CANVAS_SIZES, PALETTES } from './settings.ts';
+import { PALETTES } from './settings.ts';
 import {
 	applySetting,
 	controlValue,
@@ -75,87 +75,64 @@ export class MapdownSettingTab extends PluginSettingTab {
 		const slider = (key: SettingKey, min: number, max: number, step: number, suffix = ''): Row =>
 			this.row(key, { type: 'slider', min, max, step, displayFormat: (v: number) => `${v}${suffix}` });
 
+		const group = (heading: StringKey, items: Row[]): SettingDefinitionItem => ({ type: 'group', heading: t(heading), items });
+
 		return [
-			{
-				type: 'group',
-				heading: t('set-group-text'),
-				items: [
-					this.row('headLevel', { type: 'dropdown', options: nums([0, 1, 2, 3, 4, 5, 6]) }),
-					this.row('backupOnConvert', { type: 'toggle' }),
-					this.row('fontSize', {
-						type: 'text',
-						placeholder: '16',
-						validate: (v: string) => (parseFontSize(v) === null ? t('set-fontSize-invalid') : undefined),
-					}),
-					this.row('layoutDirect', { type: 'dropdown', options: labelled('dir', DIRECTION_VALUES) }),
-					slider('nodeMaxWidth', 240, 1200, 20),
-					this.row('fitOnOpen', { type: 'toggle' }),
-				],
-			},
-			{
-				type: 'group',
-				heading: t('set-group-appearance'),
-				items: [
-					this.row('canvasSize', { type: 'dropdown', options: nums(CANVAS_SIZES) }),
-					this.row('background', {
-						type: 'text',
-						placeholder: 'transparent',
-						validate: (v: string) => (v.trim() === '' || CSS.supports('color', v.trim()) ? undefined : t('set-background-desc')),
-					}),
-					{
-						name: t('set-strokeArray'),
-						desc: t('set-strokeArray-desc'),
-						aliases: Object.keys(PALETTES),
-						render: (setting) => this.renderPalette(setting),
+			group('set-group-text', [
+				this.row('layoutDirect', { type: 'dropdown', options: labelled('dir', DIRECTION_VALUES) }),
+				slider('nodeMaxWidth', 240, 1200, 20, ' px'),
+				this.row('fontSize', {
+					type: 'text',
+					placeholder: '16',
+					validate: (v: string) => (parseFontSize(v) === null ? t('set-fontSize-invalid') : undefined),
+				}),
+				this.row('uniformFontSize', { type: 'toggle' }),
+				this.row('fitOnOpen', { type: 'toggle' }),
+			]),
+			group('set-group-appearance', [
+				{
+					name: t('set-strokeArray'),
+					desc: t('set-strokeArray-desc'),
+					aliases: Object.keys(PALETTES),
+					render: (setting) => this.renderPalette(setting),
+				},
+				this.row('branchStyle', { type: 'dropdown', options: labelled('branch', BRANCH_STYLE_VALUES) }),
+				this.row('background', {
+					type: 'text',
+					placeholder: '#fafafa',
+					validate: (v: string) => (v.trim() === '' || CSS.supports('color', v.trim()) ? undefined : t('set-background-desc')),
+				}),
+				slider('nodeGlowSize', 0, 24, 1, ' px'),
+				this.row('showTaskProgress', { type: 'toggle' }),
+				slider('focusOverlayOpacity', 0, 80, 5, '%'),
+				slider('focusGlowSize', 0, 400, 10, ' px'),
+			]),
+			group('set-group-links', [
+				this.row('focusOnMove', { type: 'toggle' }),
+				this.row('linkOpenMode', { type: 'dropdown', options: labelled('link', LINK_MODE_VALUES) }),
+				this.row('enableLinkPreview', { type: 'toggle' }),
+				{
+					name: t('set-page-preview-off'),
+					searchable: false,
+					visible: () => !pagePreviewEnabled(this.app),
+					render: (setting) => {
+						setting.settingEl.addClass('mapdown-setting-hint');
+						setting.setName(t('set-page-preview-off'));
 					},
-					this.row('branchStyle', { type: 'dropdown', options: labelled('branch', BRANCH_STYLE_VALUES) }),
-					slider('nodeGlowSize', 0, 24, 1),
-					this.row('showTaskProgress', { type: 'toggle' }),
-				],
-			},
-			{
-				type: 'group',
-				heading: t('set-group-focus'),
-				items: [
-					this.row('focusOnMove', { type: 'toggle' }),
-					slider('focusOverlayOpacity', 0, 80, 5, '%'),
-					slider('focusGlowSize', 0, 400, 10),
-				],
-			},
-			{
-				type: 'group',
-				heading: t('set-group-links'),
-				items: [
-					this.row('enableLinkPreview', { type: 'toggle' }),
-					{
-						name: t('set-page-preview-off'),
-						searchable: false,
-						visible: () => !pagePreviewEnabled(this.app),
-						render: (setting) => {
-							setting.settingEl.addClass('mapdown-setting-hint');
-							setting.setName(t('set-page-preview-off'));
-						},
-					},
-					this.row('linkOpenMode', { type: 'dropdown', options: labelled('link', LINK_MODE_VALUES) }),
-					this.row('syncSelection', { type: 'toggle' }),
-				],
-			},
-			{
-				type: 'group',
-				heading: t('set-group-embed'),
-				items: [this.row('embedMaps', { type: 'toggle' }), slider('embedHeight', 150, 1200, 50)],
-			},
-			{
-				type: 'group',
-				heading: t('set-group-markdown'),
-				items: [this.row('markdownNotes', { type: 'toggle' })],
-			},
-			{
-				type: 'group',
-				heading: t('set-group-export'),
+				},
+			]),
+			group('set-group-markdown', [
+				this.row('syncSelection', { type: 'toggle' }),
+				this.row('markdownNotes', { type: 'toggle' }),
+				this.row('headLevel', { type: 'dropdown', options: nums([0, 1, 2, 3, 4, 5, 6]) }),
+				this.row('backupOnConvert', { type: 'toggle' }),
+			]),
+			group('set-group-embed', [
+				this.row('embedMaps', { type: 'toggle' }),
+				slider('embedHeight', 150, 1200, 50, ' px'),
 				// shown on phones too; the description says they always save next to the note
-				items: [this.row('exportLocation', { type: 'dropdown', options: labelled('location', EXPORT_LOCATION_VALUES) })],
-			},
+				this.row('exportLocation', { type: 'dropdown', options: labelled('location', EXPORT_LOCATION_VALUES) }),
+			]),
 		];
 	}
 
@@ -222,9 +199,20 @@ export class MapdownSettingTab extends PluginSettingTab {
 			case 'toggle':
 				setting.addToggle((tg) => tg.setValue(current === true).onChange(save));
 				break;
-			case 'slider':
-				setting.addSlider((s) => s.setLimits(c.min, c.max, c.step).setValue(Number(current)).onChange(save));
+			case 'slider': {
+				const shown = (v: number): string => c.displayFormat?.(v) ?? String(v);
+				const value = setting.controlEl.createSpan({ cls: 'mapdown-setting-value', text: shown(Number(current)) });
+				setting.addSlider((s) =>
+					s
+						.setLimits(c.min, c.max, c.step)
+						.setValue(Number(current))
+						.onChange((v) => {
+							value.setText(shown(v));
+							save(v);
+						}),
+				);
 				break;
+			}
 			case 'text':
 				setting.addText((x) => {
 					x.setValue(String(current));
