@@ -738,6 +738,8 @@ class Renderer implements MapRenderer {
 
 	startEditing(id: string, text: string, caret: "end" | "all"): EditorHandle {
 		this.stopEditing();
+		// the view must not jump while the user types
+		this.keepFitted = false;
 		const item = this.items.get(id);
 		if (!item) throw new Error(`Node ${id} is not visible`);
 		this.editId = id;
